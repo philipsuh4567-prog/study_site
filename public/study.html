@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study · Study Helper AI Tool</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="study-page">
+  <header class="study-header">
+    <a class="back-link reveal" style="--d: 0ms" href="index.html">← Upload a different file</a>
+    <h1 class="reveal" style="--d: 80ms">How do you want to study?</h1>
+  </header>
+
+  <main>
+    <section class="file-card reveal" style="--d: 160ms" id="fileCard">
+      <img id="preview" alt="" hidden />
+      <div class="file-meta">
+        <div class="file-label">Your file</div>
+        <div class="file-name" id="fileName">Loading…</div>
+      </div>
+    </section>
+
+    <nav class="pills" aria-label="Study modes">
+      <button class="pill reveal" style="--d: 240ms" data-mode="flashcards" type="button">Flashcards</button>
+      <button class="pill reveal" style="--d: 300ms" data-mode="keywords" type="button">Keywords</button>
+      <button class="pill reveal" style="--d: 360ms" data-mode="quiz" type="button">Quiz</button>
+    </nav>
+
+    <p class="status reveal" style="--d: 440ms" id="status">Pick an option above to get started.</p>
+
+    <section class="output" id="output"></section>
+  </main>
+
+  <script src="transitions.js"></script>
+  <script src="study.js"></script>
+</body>
+</html>

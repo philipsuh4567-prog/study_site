@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Helper AI Tool</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1 class="reveal" style="--d: 0ms">Study Helper AI Tool</h1>
+    <p class="subtitle reveal" style="--d: 150ms">Upload a photo or file of your notes and AI will turn it into flashcards, keywords, or a quiz.</p>
+  </header>
+
+  <main>
+    <section class="dropzone reveal" style="--d: 300ms" id="dropzone">
+      <input type="file" id="fileInput" accept="image/*,application/pdf,.txt,.md,.csv" hidden />
+      <div class="drop-icon">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284" />
+          <g class="icon-arrow">
+            <path d="M12 13v8" />
+            <path d="m8 17 4 4 4-4" />
+          </g>
+        </svg>
+      </div>
+      <p class="drop-title" id="dropTitle">Drag and drop your file here</p>
+      <p class="drop-or">or</p>
+      <button class="upload-btn" id="uploadBtn" type="button">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284" />
+          <g class="icon-arrow">
+            <path d="M12 13v8" />
+            <path d="m8 17 4 4 4-4" />
+          </g>
+        </svg>
+        <span>Upload File</span>
+      </button>
+      <p class="hint">Images, PDFs, or text files · up to 20 MB · on a phone you can take a photo</p>
+    </section>
+    <p class="status" id="status" hidden></p>
+  </main>
+
+  <script src="transitions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
