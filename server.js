@@ -103,6 +103,17 @@ const MODES = {
   },
 };
 
+// Every result also carries a short title, used to name the file in the history sidebar.
+for (const mode of Object.values(MODES)) {
+  mode.schema.properties.short_title = {
+    type: "string",
+    description: "A 4 to 5 word title summarizing what the material is about",
+  };
+  mode.schema.required.push("short_title");
+  mode.instruction +=
+    " Also give short_title: a 4 to 5 word title that sums up what the material is about, like 'Cell Parts and Their Jobs'.";
+}
+
 function isText(file) {
   return TEXT_TYPES.has(file.mimetype) || /\.(txt|md|csv)$/i.test(file.originalname);
 }

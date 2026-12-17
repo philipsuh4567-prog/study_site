@@ -79,8 +79,9 @@ async function uploadFile(file) {
     if (ready.size > MAX_UPLOAD_BYTES) {
       throw new Error("That file is over 4 MB. Try a smaller file or a photo of fewer pages.");
     }
-    await FileStore.save(ready);
-    leaveTo("study.html");
+    const id = crypto.randomUUID(); // becomes this study set's id in the history
+    await FileStore.save(id, ready);
+    leaveTo(`study.html?set=${id}`);
   } catch (err) {
     showError(err.message || "Couldn't read that file. Try another one.");
     uploading = false;

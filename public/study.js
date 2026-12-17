@@ -1,4 +1,6 @@
-let studyFile = null; // the uploaded file, loaded from the browser's storage
+const setId = new URLSearchParams(location.search).get("set"); // this study set's history id
+let studyFile = null; // the uploaded file, if it's still saved in this browser
+let historyRow = null; // this study set's saved row in the history, once one exists
 const statusEl = document.getElementById("status");
 const outputEl = document.getElementById("output");
 const pills = [...document.querySelectorAll(".pill")];
@@ -129,20 +131,53 @@ function swapOutput(build) {
 }
 
 async function loadFileInfo() {
-  studyFile = await FileStore.load().catch(() => null);
-  if (!studyFile) {
+  const [file, row] = await Promise.all([
+    setId ? FileStore.load(setId).catch(() => null) : null,
+    setId ? History.get(setId).catch((err) => (console.warn("Couldn't load history:", err), null)) : null,
+  ]);
+  studyFile = file;
+  historyRow = row;
+
+  if (!studyFile && !historyRow) {
     document.getElementById("fileName").textContent = "No file";
-    setStatus("No file found. Go back and upload one.", { error: true });
+    setStatus("This study set wasn't found. Upload a file to start a new one.", { error: true });
     pills.forEach((p) => (p.disabled = true));
     return;
   }
-  document.getElementById("fileName").textContent = studyFile.name;
-  if (studyFile.type.startsWith("image/")) {
+
+  // Results saved earlier show up straight away, without asking the AI again.
+  for (const mode of ["flashcards", "keywords", "quiz"]) {
+    if (historyRow?.[mode]) cache[mode] = historyRow[mode];
+  }
+
+  document.getElementById("fileName").textContent = historyRow?.file_name || studyFile.name;
+  if (historyRow) document.title = `${historyRow.title} · Study Helper`;
+  if (studyFile?.type.startsWith("image/")) {
     const img = document.getElementById("preview");
     img.onload = () => img.classList.add("loaded");
     img.src = URL.createObjectURL(studyFile);
     img.hidden = false;
   }
+}
+
+// Saves a new result to the history. Saves run one at a time so the first one
+// creates the row and later ones add to it.
+let saveQueue = Promise.resolve();
+function saveResult(mode, data) {
+  saveQueue = saveQueue.then(async () => {
+    try {
+      if (historyRow) {
+        historyRow = await History.update(setId, { [mode]: data });
+      } else {
+        const title = (data.short_title || studyFile.name).trim().slice(0, 80) || "Untitled notes";
+        historyRow = await History.create({ id: setId, title, file_name: studyFile.name, [mode]: data });
+        document.title = `${historyRow.title} · Study Helper`;
+      }
+    } catch (err) {
+      console.warn("Couldn't save to history:", err);
+    }
+  });
+  return saveQueue;
 }
 
 function selectMode(mode) {
@@ -153,6 +188,7 @@ function selectMode(mode) {
   setStatus("");
 
   if (cache[mode]) return swapOutput(() => render(mode, cache[mode]));
+  if (!studyFile) return swapOutput(() => renderMissingFile(mode));
   swapOutput(() => renderStartPanel(mode));
 }
 
@@ -163,6 +199,20 @@ function renderStartPanel(mode) {
   startBtn.type = "button";
   startBtn.addEventListener("click", () => generate(mode));
   panel.append(el("h2", null, info.title), el("p", null, info.description), startBtn);
+  outputEl.appendChild(panel);
+}
+
+// For a history item whose file is no longer in this browser: saved results still
+// open, but new ones need the file again.
+function renderMissingFile(mode) {
+  const panel = el("div", "start-panel pop-in");
+  const link = el("a", "start-btn", "Upload again");
+  link.href = "index.html";
+  panel.append(
+    el("h2", null, MODE_INFO[mode].title),
+    el("p", null, `This file isn't saved on this device anymore, so a new ${MODE_INFO[mode].title.toLowerCase()} can't be made. Upload it again to make one.`),
+    link,
+  );
   outputEl.appendChild(panel);
 }
 
@@ -178,6 +228,7 @@ async function generate(mode) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     cache[mode] = data;
+    saveResult(mode, data);
     if (activeMode !== mode) return; // user switched modes while waiting
     stopLoadingMessages();
     setStatus("");
