@@ -72,18 +72,17 @@ async function uploadFile(file) {
   statusEl.hidden = false;
   statusEl.className = "status pop-in";
   statusEl.innerHTML = '<span class="spinner"></span>';
-  statusEl.append(`Uploading ${file.name}…`);
-
-  const form = new FormData();
-  form.append("file", file);
+  statusEl.append(`Getting ${file.name} ready…`);
 
   try {
-    const res = await fetch("/api/upload", { method: "POST", body: form });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
-    leaveTo(`study.html?id=${encodeURIComponent(data.id)}`);
+    const ready = await prepareFile(file);
+    if (ready.size > MAX_UPLOAD_BYTES) {
+      throw new Error("That file is over 4 MB. Try a smaller file or a photo of fewer pages.");
+    }
+    await FileStore.save(ready);
+    leaveTo("study.html");
   } catch (err) {
-    showError(err.message);
+    showError(err.message || "Couldn't read that file. Try another one.");
     uploading = false;
     uploadBtn.disabled = false;
   }

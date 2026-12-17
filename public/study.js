@@ -1,4 +1,4 @@
-const id = new URLSearchParams(location.search).get("id");
+let studyFile = null; // the uploaded file, loaded from the browser's storage
 const statusEl = document.getElementById("status");
 const outputEl = document.getElementById("output");
 const pills = [...document.querySelectorAll(".pill")];
@@ -129,24 +129,18 @@ function swapOutput(build) {
 }
 
 async function loadFileInfo() {
-  if (!id) {
-    setStatus("No file selected. Go back and upload one.", { error: true });
+  studyFile = await FileStore.load().catch(() => null);
+  if (!studyFile) {
+    document.getElementById("fileName").textContent = "No file";
+    setStatus("No file found. Go back and upload one.", { error: true });
     pills.forEach((p) => (p.disabled = true));
     return;
   }
-  const res = await fetch(`/api/file/${encodeURIComponent(id)}`);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    document.getElementById("fileName").textContent = "File not available";
-    setStatus(data.error || "File not found. Go back and upload it again.", { error: true });
-    pills.forEach((p) => (p.disabled = true));
-    return;
-  }
-  document.getElementById("fileName").textContent = data.name;
-  if (data.isImage) {
+  document.getElementById("fileName").textContent = studyFile.name;
+  if (studyFile.type.startsWith("image/")) {
     const img = document.getElementById("preview");
     img.onload = () => img.classList.add("loaded");
-    img.src = `/api/file/${encodeURIComponent(id)}/raw`;
+    img.src = URL.createObjectURL(studyFile);
     img.hidden = false;
   }
 }
@@ -177,11 +171,10 @@ async function generate(mode) {
   startLoadingMessages(MODE_INFO[mode].loading);
 
   try {
-    const res = await fetch("/api/study", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, mode }),
-    });
+    const form = new FormData();
+    form.append("mode", mode);
+    form.append("file", studyFile, studyFile.name);
+    const res = await fetch("/api/study", { method: "POST", body: form });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     cache[mode] = data;

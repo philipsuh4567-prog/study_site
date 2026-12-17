@@ -1,30 +1,21 @@
 import "dotenv/config";
-import crypto from "node:crypto";
 import express from "express";
 import multer from "multer";
 import Anthropic from "@anthropic-ai/sdk";
 
 const PORT = process.env.PORT || 3000;
 const MODEL = "claude-sonnet-5-5";
-const MAX_FILE_BYTES = 20 * 1024 * 1024; // 20 MB
-const FILE_TTL_MS = 60 * 60 * 1000; // uploaded files are kept in memory for 1 hour
+// Vercel Functions accept request bodies up to 4.5 MB, so files are capped a little below that.
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const TEXT_TYPES = new Set(["text/plain", "text/markdown", "text/csv"]);
 
 const app = express();
-app.use(express.json());
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_BYTES } });
 
-// Reads ANTHROPIC_API_KEY from the environment (or .env).
+// Reads ANTHROPIC_API_KEY from the environment (or .env locally).
 const client = new Anthropic();
-
-// id -> { buffer, mimetype, name, createdAt }
-const files = new Map();
-setInterval(() => {
-  const now = Date.now();
-  for (const [id, f] of files) if (now - f.createdAt > FILE_TTL_MS) files.delete(id);
-}, 5 * 60 * 1000).unref();
 
 const BASE_PROMPT = `You are a study assistant. The student uploads a photo or file of their study material
 (notes, textbook pages, slides, worksheets, diagrams). Base everything you write on that material:
@@ -113,7 +104,11 @@ const MODES = {
 };
 
 function isText(file) {
-  return TEXT_TYPES.has(file.mimetype) || /\.(txt|md|csv)$/i.test(file.name);
+  return TEXT_TYPES.has(file.mimetype) || /\.(txt|md|csv)$/i.test(file.originalname);
+}
+
+function isSupported(file) {
+  return IMAGE_TYPES.has(file.mimetype) || file.mimetype === "application/pdf" || isText(file);
 }
 
 function fileToContentBlock(file) {
@@ -124,53 +119,25 @@ function fileToContentBlock(file) {
   if (file.mimetype === "application/pdf") {
     return { type: "document", source: { type: "base64", media_type: "application/pdf", data } };
   }
-  return { type: "text", text: `File "${file.name}":\n\n${file.buffer.toString("utf8")}` };
+  return { type: "text", text: `File "${file.originalname}":\n\n${file.buffer.toString("utf8")}` };
 }
 
+// Locally this serves the pages. On Vercel, files in public/ are served by its CDN instead.
 app.use(express.static("public"));
 
-// Step 1: store the uploaded file and hand back an id for the study page.
-app.post("/api/upload", upload.single("file"), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: "No file uploaded." });
-  const file = {
-    buffer: req.file.buffer,
-    mimetype: req.file.mimetype,
-    name: req.file.originalname,
-    createdAt: Date.now(),
-  };
-  const supported = IMAGE_TYPES.has(file.mimetype) || file.mimetype === "application/pdf" || isText(file);
-  if (!supported) {
+// The browser keeps the uploaded file and sends it along with the chosen study mode.
+app.post("/api/study", upload.single("file"), async (req, res) => {
+  const file = req.file;
+  const config = MODES[req.body?.mode];
+  if (!file) return res.status(400).json({ error: "No file was sent. Go back and upload it again." });
+  if (!isSupported(file)) {
     return res.status(400).json({
       error: "Unsupported file type. Upload an image (JPG, PNG, GIF, WebP), a PDF, or a text file.",
     });
   }
-  const id = crypto.randomUUID();
-  files.set(id, file);
-  res.json({ id });
-});
-
-// File info and raw bytes, for the preview on the study page.
-app.get("/api/file/:id", (req, res) => {
-  const file = files.get(req.params.id);
-  if (!file) return res.status(404).json({ error: "File not found or expired. Please upload it again." });
-  res.json({ name: file.name, mimetype: file.mimetype, isImage: IMAGE_TYPES.has(file.mimetype) });
-});
-
-app.get("/api/file/:id/raw", (req, res) => {
-  const file = files.get(req.params.id);
-  if (!file) return res.status(404).end();
-  res.type(file.mimetype).send(file.buffer);
-});
-
-// Step 2: generate flashcards, keywords or a quiz from a stored file.
-app.post("/api/study", async (req, res) => {
-  const { id, mode } = req.body || {};
-  const file = files.get(id);
-  if (!file) return res.status(404).json({ error: "File not found or expired. Please upload it again." });
-  const config = MODES[mode];
   if (!config) return res.status(400).json({ error: "Unknown study mode." });
   if (!process.env.ANTHROPIC_API_KEY) {
-    return res.status(500).json({ error: "No API key yet. Add ANTHROPIC_API_KEY to the .env file and restart." });
+    return res.status(500).json({ error: "The server has no API key yet. Add ANTHROPIC_API_KEY and restart or redeploy." });
   }
 
   try {
@@ -198,7 +165,7 @@ app.post("/api/study", async (req, res) => {
   } catch (error) {
     console.error(error);
     if (error instanceof Anthropic.AuthenticationError) {
-      return res.status(500).json({ error: "Invalid API key. Check ANTHROPIC_API_KEY in .env." });
+      return res.status(500).json({ error: "Invalid API key. Check ANTHROPIC_API_KEY." });
     }
     if (error instanceof Anthropic.RateLimitError) {
       return res.status(429).json({ error: "Too many requests. Wait a moment and try again." });
@@ -216,15 +183,20 @@ app.post("/api/study", async (req, res) => {
 // Multer errors (e.g. file too large)
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
-    const msg = err.code === "LIMIT_FILE_SIZE" ? "File is too large (max 20 MB)." : err.message;
+    const msg = err.code === "LIMIT_FILE_SIZE" ? "File is too large (max 4 MB)." : err.message;
     return res.status(400).json({ error: msg });
   }
   next(err);
 });
 
-app.listen(PORT, () => {
-  console.log(`Study Helper running at http://localhost:${PORT}`);
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.warn("Warning: ANTHROPIC_API_KEY is not set. Add it to .env before uploading files.");
-  }
-});
+// Vercel imports the app and runs it as a function; locally we start a server.
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Study Helper running at http://localhost:${PORT}`);
+    if (!process.env.ANTHROPIC_API_KEY) {
+      console.warn("Warning: ANTHROPIC_API_KEY is not set. Add it to .env before uploading files.");
+    }
+  });
+}
+
+export default app;
