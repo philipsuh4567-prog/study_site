@@ -125,6 +125,9 @@ function fileToContentBlock(file) {
 // Locally this serves the pages. On Vercel, files in public/ are served by its CDN instead.
 app.use(express.static("public"));
 
+// Backup for Vercel: if the home page request reaches this function, send it to the static page.
+app.get("/", (req, res) => res.redirect("/index.html"));
+
 // The browser keeps the uploaded file and sends it along with the chosen study mode.
 app.post("/api/study", upload.single("file"), async (req, res) => {
   const file = req.file;
