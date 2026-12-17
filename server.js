@@ -194,6 +194,80 @@ app.post("/api/study", upload.single("file"), async (req, res) => {
   }
 });
 
+// "Explore deeper" on a quiz question: a fuller explanation of the idea behind it,
+// and, when the student picked a wrong answer, why that answer is wrong.
+const EXPLORE_SCHEMA = {
+  type: "object",
+  properties: {
+    big_idea: { type: "string", description: "One sentence naming the main idea the question tests" },
+    explanation: {
+      type: "array",
+      items: { type: "string" },
+      description: "2 to 4 short paragraphs (2-3 sentences each) explaining the idea in more depth",
+    },
+    why_wrong: {
+      type: "string",
+      description: "If the student's answer was wrong: 2-3 sentences on why it is wrong and what mix-up likely led to it. Empty string if they were right.",
+    },
+    example: { type: "string", description: "One everyday example or comparison that makes the idea stick" },
+    remember: { type: "string", description: "A one-line tip for remembering this" },
+  },
+  required: ["big_idea", "explanation", "why_wrong", "example", "remember"],
+  additionalProperties: false,
+};
+
+const clean = (value, max = 600) => (typeof value === "string" ? value.slice(0, max) : "");
+
+app.post("/api/explore", express.json({ limit: "20kb" }), async (req, res) => {
+  const { topic, question, choices, answer_index: answer, chosen_index: chosen } = req.body || {};
+  const options = Array.isArray(choices) ? choices.slice(0, 6).map((c) => clean(c, 300)) : [];
+  if (!clean(question) || options.length < 2 || !Number.isInteger(answer) || !options[answer]) {
+    return res.status(400).json({ error: "That question couldn't be read. Try again." });
+  }
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return res.status(500).json({ error: "The server has no API key yet." });
+  }
+
+  const picked = Number.isInteger(chosen) && options[chosen] ? options[chosen] : null;
+  const prompt = [
+    topic ? `Topic: ${clean(topic, 200)}` : "",
+    `Quiz question: ${clean(question)}`,
+    `Choices:\n${options.map((c, i) => `${String.fromCharCode(65 + i)}. ${c}`).join("\n")}`,
+    `Correct answer: ${options[answer]}`,
+    picked === null
+      ? "The student didn't answer this question."
+      : picked === options[answer]
+        ? `The student answered correctly: ${picked}`
+        : `The student answered: ${picked} (wrong)`,
+    "",
+    "Help the student understand this question more deeply. Explain the idea behind it, why the correct answer is right, and, if they got it wrong, why their answer is wrong.",
+  ].filter(Boolean).join("\n");
+
+  try {
+    const response = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 4000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: `You are a friendly study tutor. Explain things the way you would to a 13-year-old: short sentences,
+everyday words, and the important vocabulary explained simply. Be encouraging but never wordy.`,
+      messages: [{ role: "user", content: prompt }],
+      output_config: { format: { type: "json_schema", schema: EXPLORE_SCHEMA } },
+    });
+    const text = response.content.find((b) => b.type === "text")?.text;
+    if (response.stop_reason === "refusal" || !text) {
+      return res.status(502).json({ error: "The AI couldn't explain this one. Try again." });
+    }
+    res.json(JSON.parse(text));
+  } catch (error) {
+    console.error(error);
+    if (error instanceof Anthropic.RateLimitError) {
+      return res.status(429).json({ error: "Too many requests. Wait a moment and try again." });
+    }
+    res.status(502).json({ error: "Couldn't load the explanation. Try again." });
+  }
+});
+
 // Multer errors (e.g. file too large)
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {

@@ -118,8 +118,11 @@ function setStatus(message, { loading = false, error = false } = {}) {
 
 // Fades out whatever is in the output area, then runs `build` to fill it again.
 let swapToken = 0;
+let cleanupOutput = null; // set by a renderer that adds things outside the output area
 function swapOutput(build) {
   const token = ++swapToken;
+  cleanupOutput?.();
+  cleanupOutput = null;
   const hasContent = outputEl.childElementCount > 0;
   outputEl.classList.add("fading");
   setTimeout(() => {
@@ -249,15 +252,60 @@ function render(mode, data) {
 }
 
 function renderKeywords({ summary, keywords = [] }) {
-  if (summary) outputEl.appendChild(reveal(el("p", "output-summary", summary), 1));
   if (!keywords.length) return outputEl.appendChild(el("p", "empty", "No keywords found in this file."));
-  const list = el("ul", "keywords");
+
+  // The summary, with any keyword it mentions highlighted.
+  if (summary) outputEl.appendChild(reveal(highlightTerms(summary, keywords.map((k) => k.term)), 1));
+
+  const cards = [];
+
+  // Every term at a glance; clicking one jumps to its card.
+  const glance = reveal(el("div", "kw-glance"), 2);
+  glance.appendChild(el("div", "kw-glance-label", `${keywords.length} key words`));
+  const chips = el("div", "kw-chips");
+  keywords.forEach(({ term }, i) => {
+    const chip = el("button", `kw-chip tone-${i % 2}`, term);
+    chip.type = "button";
+    chip.addEventListener("click", () => {
+      const card = cards[i];
+      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      card.classList.remove("flash");
+      void card.offsetWidth;
+      card.classList.add("flash");
+    });
+    chips.appendChild(chip);
+  });
+  glance.appendChild(chips);
+  outputEl.appendChild(glance);
+
+  const list = el("ol", "keywords");
   keywords.forEach(({ term, definition }, i) => {
-    const li = reveal(el("li"), i + 2, 50);
-    li.append(el("div", "term", term), el("div", "definition", definition));
+    const li = reveal(el("li", `kw-card tone-${i % 2}`), i + 3, 45);
+    const head = el("div", "kw-head");
+    head.append(el("span", "kw-num", String(i + 1).padStart(2, "0")), el("span", "kw-term", term));
+    li.append(head, el("p", "kw-def", definition));
     list.appendChild(li);
+    cards.push(li);
   });
   outputEl.appendChild(list);
+}
+
+// Wraps each keyword found in the text in a <mark>.
+function highlightTerms(text, terms) {
+  const p = el("p", "output-summary kw-summary");
+  const escaped = terms
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!escaped.length) return (p.textContent = text), p;
+  const pattern = new RegExp(`\\b(${escaped.join("|")})\\b`, "gi");
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    p.append(text.slice(last, match.index), el("mark", null, match[0]));
+    last = match.index + match[0].length;
+  }
+  p.append(text.slice(last));
+  return p;
 }
 
 function renderFlashcards({ cards = [] }) {
@@ -323,44 +371,290 @@ function renderFlashcards({ cards = [] }) {
   show();
 }
 
-function renderQuiz({ questions = [] }) {
+// ---------- Quiz ----------
+// One question at a time, like a game show. Answers aren't marked until the end,
+// then the quiz turns into a scrollable review with the right answers.
+
+const SHAPES = [
+  '<svg viewBox="0 0 24 24"><path d="M12 3 22 20H2z"/></svg>',
+  '<svg viewBox="0 0 24 24"><path d="M12 2 22 12 12 22 2 12z"/></svg>',
+  '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>',
+  '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>',
+];
+const LETTERS = ["A", "B", "C", "D", "E", "F"];
+
+function renderQuiz(data) {
+  const questions = data.questions || [];
   if (!questions.length) return outputEl.appendChild(el("p", "empty", "No quiz questions could be made from this file."));
-  let answered = 0;
-  let correct = 0;
-  const score = el("p", "quiz-score");
+
+  const answers = new Array(questions.length).fill(null);
+  let index = 0;
+  let locked = false;
+
+  // Progress bar pinned to the top of the window.
+  const bar = el("div", "quiz-topbar");
+  const fill = el("div", "quiz-topbar-fill");
+  bar.appendChild(fill);
+  document.body.appendChild(bar);
+  const setProgress = () => (fill.style.width = `${(answers.filter((a) => a !== null).length / questions.length) * 100}%`);
+  setProgress();
+
+  const stage = reveal(el("div", "quiz-stage"), 1);
+  outputEl.appendChild(stage);
+
+  function showQuestion() {
+    const q = questions[index];
+    const card = el("div", "quiz-card enter");
+    card.appendChild(el("div", "quiz-count", `Question ${index + 1} of ${questions.length}`));
+    card.appendChild(el("h3", "quiz-question", q.question));
+    const grid = el("div", "quiz-tiles");
+    q.choices.forEach((choice, ci) => {
+      const tile = el("button", `quiz-tile tile-${ci % 4}`);
+      tile.type = "button";
+      const shape = el("span", "tile-shape");
+      shape.innerHTML = SHAPES[ci % 4];
+      tile.append(shape, el("span", "tile-text", choice), el("span", "tile-key", String(ci + 1)));
+      tile.addEventListener("click", () => answer(ci, tile));
+      grid.appendChild(tile);
+    });
+    card.appendChild(grid);
+    stage.replaceChildren(card);
+    locked = false;
+  }
+
+  function answer(ci, tile) {
+    if (locked) return;
+    locked = true;
+    answers[index] = ci;
+    setProgress();
+    const card = stage.firstElementChild;
+    tile.classList.add("picked");
+    setTimeout(() => card.classList.add("leave"), 180);
+    setTimeout(() => {
+      index++;
+      if (index < questions.length) showQuestion();
+      else finish();
+    }, 520);
+  }
+
+  function onKey(e) {
+    if (index >= questions.length || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest?.("input, textarea") || document.querySelector(".deep-view, .dialog-backdrop")) return;
+    const n = Number(e.key);
+    const tiles = stage.querySelectorAll(".quiz-tile");
+    if (n >= 1 && n <= tiles.length) tiles[n - 1].click();
+  }
+  document.addEventListener("keydown", onKey);
+
+  function finish() {
+    document.removeEventListener("keydown", onKey);
+    setTimeout(() => bar.classList.add("done"), 600);
+    stage.remove();
+    renderQuizResults(data, answers, () => {
+      cleanup();
+      swapOutput(() => render("quiz", data)); // retake
+    });
+  }
+
+  function cleanup() {
+    document.removeEventListener("keydown", onKey);
+    bar.remove();
+  }
+  cleanupOutput = cleanup;
+  showQuestion();
+}
+
+function renderQuizResults(data, answers, retake) {
+  const questions = data.questions;
+  const correct = questions.filter((q, i) => answers[i] === q.answer_index).length;
+  const percent = Math.round((correct / questions.length) * 100);
+  const message =
+    percent === 100 ? "Perfect score! You really know this." :
+    percent >= 80 ? "Great job! Just a few to review." :
+    percent >= 50 ? "Good start. Review the ones you missed below." :
+    "Keep going! Read through the answers below, then try again.";
+
+  const results = el("section", "quiz-results pop-in");
+  const ring = el("div", "score-ring");
+  ring.style.setProperty("--p", percent);
+  ring.append(el("span", "score-percent", `${percent}%`));
+  const text = el("div", "score-text");
+  text.append(
+    el("div", "score-label", "Your results"),
+    el("div", "score-big", `${correct} of ${questions.length} correct`),
+    el("p", "score-message", message),
+  );
+  const again = el("button", "start-btn retake-btn", "Retake quiz");
+  again.type = "button";
+  again.addEventListener("click", retake);
+  text.appendChild(again);
+  results.append(ring, text);
+  outputEl.appendChild(results);
+
+  outputEl.appendChild(reveal(el("h3", "review-heading", "Review your answers"), 2));
 
   questions.forEach((q, qi) => {
-    const box = reveal(el("div", "question"), qi + 1, 70);
-    box.appendChild(el("div", "question-text", `${qi + 1}. ${q.question}`));
+    const chosen = answers[qi];
+    const right = chosen === q.answer_index;
+    const box = reveal(el("article", `question review ${right ? "is-right" : "is-wrong"}`), qi + 3, 60);
+
+    const top = el("div", "review-top");
+    top.append(
+      el("span", "review-num", `Question ${qi + 1}`),
+      el("span", `review-badge ${right ? "right" : "wrong"}`, right ? "✓ Correct" : "✗ Incorrect"),
+    );
+    box.append(top, el("div", "question-text", q.question));
+
     const choices = el("div", "choices");
-    const explanation = el("p", "explanation", q.explanation);
-    explanation.hidden = true;
-
     q.choices.forEach((choice, ci) => {
-      const btn = el("button", "choice", choice);
-      btn.type = "button";
-      btn.addEventListener("click", () => {
-        choices.querySelectorAll("button").forEach((b, bi) => {
-          b.disabled = true;
-          if (bi === q.answer_index) b.classList.add("correct");
-        });
-        if (ci !== q.answer_index) btn.classList.add("wrong");
-        else correct++;
-        answered++;
-        explanation.hidden = false;
-        explanation.classList.add("pop-in");
-        if (answered === questions.length) {
-          score.textContent = `You got ${correct} out of ${questions.length} right.`;
-          score.classList.add("pop-in");
-        }
-      });
-      choices.appendChild(btn);
+      const row = el("div", "choice");
+      row.appendChild(el("span", "choice-letter", LETTERS[ci]));
+      row.appendChild(el("span", "choice-text", choice));
+      if (ci === q.answer_index) {
+        row.classList.add("correct");
+        row.appendChild(el("span", "choice-tag", ci === chosen ? "Your answer" : "Right answer"));
+      } else if (ci === chosen) {
+        row.classList.add("wrong");
+        row.appendChild(el("span", "choice-tag", "Your answer"));
+      }
+      choices.appendChild(row);
     });
+    box.append(choices, el("p", "explanation", q.explanation));
 
-    box.append(choices, explanation);
+    const explore = el("button", "explore-link", "Explore deeper");
+    explore.type = "button";
+    explore.addEventListener("click", () => openDeepView(box, data, qi, chosen));
+    box.appendChild(explore);
+
     outputEl.appendChild(box);
   });
-  outputEl.appendChild(score);
+}
+
+// ---------- Explore deeper ----------
+// The question card grows to fill the screen and shows a fuller AI explanation.
+const deepCache = new Map(); // "question index:chosen" -> explanation
+
+function openDeepView(card, data, qi, chosen) {
+  const q = data.questions[qi];
+  const right = chosen === q.answer_index;
+  const from = card.getBoundingClientRect();
+
+  const view = el("div", "deep-view");
+  view.setAttribute("role", "dialog");
+  view.setAttribute("aria-modal", "true");
+  view.setAttribute("aria-label", "Deeper explanation");
+  Object.assign(view.style, { top: `${from.top}px`, left: `${from.left}px`, width: `${from.width}px`, height: `${from.height}px` });
+
+  const close = el("button", "icon-btn deep-close");
+  close.type = "button";
+  close.setAttribute("aria-label", "Close");
+  close.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
+  const inner = el("div", "deep-inner");
+  const head = el("div", "deep-head");
+  head.append(
+    el("div", "deep-kicker", `Question ${qi + 1} · Explore deeper`),
+    el("h2", "deep-question", q.question),
+  );
+  const answersRow = el("div", "deep-answers");
+  if (!right && chosen !== null) answersRow.appendChild(answerChip("Your answer", q.choices[chosen], "wrong"));
+  answersRow.appendChild(answerChip(right ? "Your answer (correct)" : "Right answer", q.choices[q.answer_index], "right"));
+  head.appendChild(answersRow);
+
+  const body = el("div", "deep-body");
+  inner.append(head, body);
+  view.append(close, inner);
+  document.body.appendChild(view);
+  document.body.classList.add("deep-open");
+
+  requestAnimationFrame(() => requestAnimationFrame(() => view.classList.add("open")));
+  close.focus();
+
+  function shut() {
+    document.removeEventListener("keydown", onKey);
+    const to = card.getBoundingClientRect();
+    view.classList.remove("open");
+    Object.assign(view.style, { top: `${to.top}px`, left: `${to.left}px`, width: `${to.width}px`, height: `${to.height}px` });
+    view.classList.add("closing");
+    document.body.classList.remove("deep-open");
+    setTimeout(() => view.remove(), 380);
+  }
+  const onKey = (e) => e.key === "Escape" && shut();
+  document.addEventListener("keydown", onKey);
+  close.addEventListener("click", shut);
+
+  loadDeep(body, data, qi, chosen);
+}
+
+function answerChip(label, text, kind) {
+  const chip = el("div", `deep-chip ${kind}`);
+  chip.append(el("span", "deep-chip-label", label), el("span", "deep-chip-text", text));
+  return chip;
+}
+
+async function loadDeep(body, data, qi, chosen) {
+  const q = data.questions[qi];
+  const key = `${qi}:${chosen}`;
+  body.replaceChildren(deepSkeleton());
+  try {
+    let info = deepCache.get(key);
+    if (!info) {
+      const res = await fetch("/api/explore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic: data.title,
+          question: q.question,
+          choices: q.choices,
+          answer_index: q.answer_index,
+          chosen_index: chosen,
+        }),
+      });
+      info = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(info.error || `Request failed (${res.status})`);
+      deepCache.set(key, info);
+    }
+    body.replaceChildren(...deepSections(info, chosen !== q.answer_index));
+  } catch (err) {
+    const retry = el("button", "start-btn", "Try again");
+    retry.type = "button";
+    retry.addEventListener("click", () => loadDeep(body, data, qi, chosen));
+    const box = el("div", "deep-error pop-in");
+    box.append(el("p", null, err.message), retry);
+    body.replaceChildren(box);
+  }
+}
+
+function deepSections(info, wasWrong) {
+  const parts = [];
+  let n = 0;
+  const section = (cls, title, content) => {
+    const s = reveal(el("section", `deep-section ${cls}`), n++, 90);
+    s.appendChild(el("h3", null, title));
+    (Array.isArray(content) ? content : [content]).forEach((t) => s.appendChild(el("p", null, t)));
+    parts.push(s);
+  };
+  section("big-idea", "The big idea", info.big_idea);
+  if (wasWrong && info.why_wrong) section("why-wrong", "Why your answer was incorrect", info.why_wrong);
+  section("explain", "Let's dig in", info.explanation || []);
+  if (info.example) section("example", "Think of it like this", info.example);
+  if (info.remember) section("remember", "Remember it", info.remember);
+  return parts;
+}
+
+function deepSkeleton() {
+  const wrap = el("div", "skeleton deep-skeleton");
+  wrap.setAttribute("aria-hidden", "true");
+  ["40%", "95%", "88%", "92%", "35%", "90%", "70%"].forEach((w, i) => {
+    const line = el("div", `sk ${i === 0 || i === 4 ? "sk-title" : "sk-line"}`);
+    line.style.width = w;
+    wrap.appendChild(line);
+  });
+  const status = el("p", "deep-loading");
+  status.append(el("span", "spinner"), el("span", null, "Writing a deeper explanation…"));
+  const box = el("div");
+  box.append(status, wrap);
+  return box;
 }
 
 pills.forEach((p) => p.addEventListener("click", () => selectMode(p.dataset.mode)));
