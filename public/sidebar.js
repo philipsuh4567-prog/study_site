@@ -9,6 +9,7 @@ const Sidebar = (() => {
     trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
     menu: '<svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
     close: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    moon: '<svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
     panel: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
   };
 
@@ -27,6 +28,10 @@ const Sidebar = (() => {
     <div class="recents-label">Recents</div>
     <ul class="history-list" aria-label="Study history"></ul>
     <p class="history-note" hidden></p>
+    <div class="theme-row">
+      <span class="theme-label" id="themeLabel">${ICONS.moon}Dark mode</span>
+      <button class="theme-switch" type="button" role="switch" aria-labelledby="themeLabel" aria-checked="false"></button>
+    </div>
     <div class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize · double-click to reset"></div>`;
 
   // Restore the width and collapsed state from last time, before the sidebar shows.
@@ -69,6 +74,35 @@ const Sidebar = (() => {
   aside.querySelector(".sidebar-close").addEventListener("click", () =>
     small.matches ? setOpen(false) : setCollapsed(true),
   );
+
+  // Light / dark switch. Until someone flips it, the site follows the device setting.
+  const THEME_KEY = "theme";
+  const themeSwitch = aside.querySelector(".theme-switch");
+  const deviceDark = window.matchMedia("(prefers-color-scheme: dark)");
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  const applyTheme = (theme, fade) => {
+    const root = document.documentElement;
+    if (fade) {
+      root.classList.add("theme-fade");
+      setTimeout(() => root.classList.remove("theme-fade"), 350);
+    }
+    root.dataset.theme = theme;
+    themeSwitch.setAttribute("aria-checked", String(theme === "dark"));
+    if (themeMeta) themeMeta.content = theme === "dark" ? "#11180a" : "#f5f4ee";
+  };
+  const savedTheme = () => {
+    const t = localStorage.getItem(THEME_KEY);
+    return t === "light" || t === "dark" ? t : null;
+  };
+  applyTheme(savedTheme() || (deviceDark.matches ? "dark" : "light"), false);
+  themeSwitch.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme(next, true);
+  });
+  deviceDark.addEventListener("change", (e) => {
+    if (!savedTheme()) applyTheme(e.matches ? "dark" : "light", true);
+  });
 
   // Drag the right edge to change the width; drag it far left to collapse.
   const resizer = aside.querySelector(".sidebar-resizer");

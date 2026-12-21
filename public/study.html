@@ -11,8 +11,15 @@
   <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f5f4ee" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#11180a" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f5f4ee" />
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="study-page">
