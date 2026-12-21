@@ -104,6 +104,23 @@ header { text-align: center; padding: 48px 16px 0; }
 
 h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 2.6rem); font-weight: 800; color: var(--primary-ink); }
 
+.brand-title { display: inline-flex; align-items: center; gap: 14px; }
+
+.title-logo {
+  width: 1.3em;
+  height: 1.3em;
+  flex-shrink: 0;
+  border-radius: 0.3em;
+  box-shadow: 0 6px 16px var(--shadow);
+  animation: logoPop 0.6s cubic-bezier(0.34, 1.5, 0.5, 1) 0.1s backwards;
+}
+
+@keyframes logoPop {
+  from { transform: scale(0.6) rotate(-12deg); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) { .title-logo { animation: none; } }
+
 .subtitle {
   margin: 10px auto 0;
   max-width: 560px;
