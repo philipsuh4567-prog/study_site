@@ -475,26 +475,98 @@ main {
 .counter { color: var(--muted); min-width: 60px; text-align: center; font-weight: 700; }
 
 /* Quiz: one question at a time */
-.quiz-topbar {
-  position: fixed;
-  inset: 0 0 auto 0;
-  height: 6px;
-  z-index: 40;
-  background: rgba(46, 107, 85, 0.1);
-  transition: opacity 0.5s ease;
+.quiz-stage { transition: opacity 0.35s ease, transform 0.35s ease; }
+.quiz-stage.finished { opacity: 0; transform: translateY(-8px); }
+
+/* Liquid progress bar under the question */
+.liquid-progress { margin: 16px 4px 0; }
+
+.liquid-track {
+  position: relative;
+  height: 26px;
+  border-radius: 999px;
+  background: #e6f3ed;
+  box-shadow: inset 0 2px 4px rgba(31, 45, 40, 0.1);
+  overflow: hidden;
 }
 
-.quiz-topbar-fill {
+.liquid-fill {
+  position: relative;
   height: 100%;
   width: 0;
-  background: linear-gradient(90deg, var(--primary), var(--accent-strong));
-  border-radius: 0 4px 4px 0;
-  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  min-width: 26px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: linear-gradient(90deg, var(--primary), #bfe3c4 45%, var(--accent-strong));
+  background-size: 200% 100%;
+  animation: liquidFlow 4s ease-in-out infinite alternate;
+  box-shadow: 0 0 12px rgba(244, 164, 124, 0.45);
+  transition: width 0.7s cubic-bezier(0.34, 1.4, 0.5, 1);
 }
 
-.quiz-topbar.done { opacity: 0; }
+.liquid-fill.empty { min-width: 0; box-shadow: none; }
 
-.quiz-stage { min-height: 380px; }
+/* Glossy shine along the top of the liquid */
+.liquid-fill::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 3px;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0));
+}
+
+/* Bubbles rising through the liquid: two layers of different sizes and speeds */
+.liquid-bubbles,
+.liquid-bubbles::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.liquid-bubbles {
+  background-image:
+    radial-gradient(circle at 12% 72%, transparent 0 2.5px, rgba(255, 255, 255, 0.8) 3px 4px, transparent 4.5px),
+    radial-gradient(circle at 58% 38%, rgba(255, 255, 255, 0.7) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 83% 80%, transparent 0 1.5px, rgba(255, 255, 255, 0.75) 2px 3px, transparent 3.5px);
+  background-size: 97px 26px;
+  animation: bubblesRise 3.1s linear infinite;
+}
+
+.liquid-bubbles::before {
+  background-image:
+    radial-gradient(circle at 30% 60%, rgba(255, 255, 255, 0.6) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 71% 25%, transparent 0 1.5px, rgba(255, 255, 255, 0.7) 2px 2.8px, transparent 3.3px),
+    radial-gradient(circle at 45% 90%, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.6px);
+  background-size: 53px 26px;
+  animation: bubblesRiseSmall 1.9s linear infinite;
+}
+
+@keyframes liquidFlow {
+  from { background-position: 0% 0; }
+  to { background-position: 100% 0; }
+}
+
+@keyframes bubblesRise {
+  from { background-position: 0 26px; }
+  to { background-position: 18px 0; }
+}
+
+@keyframes bubblesRiseSmall {
+  from { background-position: 0 26px; }
+  to { background-position: -12px 0; }
+}
+
+.liquid-label {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
 
 .quiz-card {
   background: var(--card);
@@ -700,14 +772,33 @@ main {
     border-radius 0.38s ease;
 }
 
-.deep-view.open { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; border-radius: 0; }
+.deep-view.open {
+  top: 5vh !important;
+  left: max(16px, 7vw) !important;
+  width: calc(100vw - 2 * max(16px, 7vw)) !important;
+  height: 90vh !important;
+  border-radius: 22px;
+}
+
+.deep-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(31, 45, 40, 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.deep-backdrop.open { opacity: 1; }
 .deep-view.closing .deep-inner { opacity: 0; }
 body.deep-open { overflow: hidden; }
 
 .deep-inner {
   height: 100%;
   overflow-y: auto;
-  padding: 56px 24px 60px;
+  padding: 64px 28px 60px;
   opacity: 0;
   transition: opacity 0.25s ease 0.15s;
 }
@@ -717,13 +808,28 @@ body.deep-open { overflow: hidden; }
 
 .deep-close {
   position: absolute;
-  top: 14px;
-  right: 14px;
-  z-index: 1;
-  width: 40px;
-  height: 40px;
-  background: var(--bg);
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px 9px 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--primary-strong);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.95rem;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(46, 107, 85, 0.35);
+  transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
 }
+
+.deep-close .i { width: 18px; height: 18px; stroke-width: 2.6; }
+.deep-close:hover { background: var(--primary-ink); transform: scale(1.05); box-shadow: 0 8px 20px rgba(46, 107, 85, 0.45); }
+.deep-close:focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 2px; }
 
 .deep-kicker { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .deep-question { margin: 8px 0 16px; font-size: 1.55rem; font-weight: 800; line-height: 1.3; }

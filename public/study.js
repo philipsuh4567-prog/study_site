@@ -389,16 +389,32 @@ function renderQuiz(data) {
   let index = 0;
   let locked = false;
 
-  // Progress bar pinned to the top of the window.
-  const bar = el("div", "quiz-topbar");
-  const fill = el("div", "quiz-topbar-fill");
-  bar.appendChild(fill);
-  document.body.appendChild(bar);
-  const setProgress = () => (fill.style.width = `${(answers.filter((a) => a !== null).length / questions.length) * 100}%`);
-  setProgress();
-
+  // The question card, with a liquid-filled progress bar right under it.
   const stage = reveal(el("div", "quiz-stage"), 1);
+  const slot = el("div", "quiz-slot");
+  const progress = el("div", "liquid-progress");
+  const track = el("div", "liquid-track");
+  track.setAttribute("role", "progressbar");
+  track.setAttribute("aria-label", "Quiz progress");
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", String(questions.length));
+  const fill = el("div", "liquid-fill");
+  fill.appendChild(el("span", "liquid-bubbles"));
+  track.appendChild(fill);
+  const progressLabel = el("div", "liquid-label");
+  progress.append(track, progressLabel);
+  stage.append(slot, progress);
   outputEl.appendChild(stage);
+
+  function setProgress() {
+    const done = answers.filter((a) => a !== null).length;
+    const percent = Math.round((done / questions.length) * 100);
+    fill.style.width = `${percent}%`;
+    fill.classList.toggle("empty", done === 0);
+    track.setAttribute("aria-valuenow", String(done));
+    progressLabel.textContent = `${done} of ${questions.length} answered · ${percent}%`;
+  }
+  setProgress();
 
   function showQuestion() {
     const q = questions[index];
@@ -416,7 +432,7 @@ function renderQuiz(data) {
       grid.appendChild(tile);
     });
     card.appendChild(grid);
-    stage.replaceChildren(card);
+    slot.replaceChildren(card);
     locked = false;
   }
 
@@ -425,7 +441,7 @@ function renderQuiz(data) {
     locked = true;
     answers[index] = ci;
     setProgress();
-    const card = stage.firstElementChild;
+    const card = slot.firstElementChild;
     tile.classList.add("picked");
     setTimeout(() => card.classList.add("leave"), 180);
     setTimeout(() => {
@@ -446,19 +462,16 @@ function renderQuiz(data) {
 
   function finish() {
     document.removeEventListener("keydown", onKey);
-    setTimeout(() => bar.classList.add("done"), 600);
-    stage.remove();
-    renderQuizResults(data, answers, () => {
-      cleanup();
-      swapOutput(() => render("quiz", data)); // retake
-    });
+    progressLabel.textContent = "All done! Here are your results…";
+    // Let the full bar show for a moment, then fade it out and show the results.
+    setTimeout(() => stage.classList.add("finished"), 700);
+    setTimeout(() => {
+      stage.remove();
+      renderQuizResults(data, answers, () => swapOutput(() => render("quiz", data))); // retake
+    }, 1050);
   }
 
-  function cleanup() {
-    document.removeEventListener("keydown", onKey);
-    bar.remove();
-  }
-  cleanupOutput = cleanup;
+  cleanupOutput = () => document.removeEventListener("keydown", onKey);
   showQuestion();
 }
 
@@ -543,10 +556,13 @@ function openDeepView(card, data, qi, chosen) {
   view.setAttribute("aria-label", "Deeper explanation");
   Object.assign(view.style, { top: `${from.top}px`, left: `${from.left}px`, width: `${from.width}px`, height: `${from.height}px` });
 
-  const close = el("button", "icon-btn deep-close");
+  const backdrop = el("div", "deep-backdrop");
+
+  const close = el("button", "deep-close");
   close.type = "button";
-  close.setAttribute("aria-label", "Close");
-  close.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  close.setAttribute("aria-label", "Close explanation");
+  close.title = "Close (Esc)";
+  close.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Close</span>';
 
   const inner = el("div", "deep-inner");
   const head = el("div", "deep-head");
@@ -562,24 +578,34 @@ function openDeepView(card, data, qi, chosen) {
   const body = el("div", "deep-body");
   inner.append(head, body);
   view.append(close, inner);
-  document.body.appendChild(view);
+  document.body.append(backdrop, view);
   document.body.classList.add("deep-open");
 
-  requestAnimationFrame(() => requestAnimationFrame(() => view.classList.add("open")));
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      backdrop.classList.add("open");
+      view.classList.add("open");
+    }),
+  );
   close.focus();
 
   function shut() {
     document.removeEventListener("keydown", onKey);
     const to = card.getBoundingClientRect();
     view.classList.remove("open");
+    backdrop.classList.remove("open");
     Object.assign(view.style, { top: `${to.top}px`, left: `${to.left}px`, width: `${to.width}px`, height: `${to.height}px` });
     view.classList.add("closing");
     document.body.classList.remove("deep-open");
-    setTimeout(() => view.remove(), 380);
+    setTimeout(() => {
+      view.remove();
+      backdrop.remove();
+    }, 400);
   }
   const onKey = (e) => e.key === "Escape" && shut();
   document.addEventListener("keydown", onKey);
   close.addEventListener("click", shut);
+  backdrop.addEventListener("click", shut);
 
   loadDeep(body, data, qi, chosen);
 }
