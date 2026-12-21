@@ -1154,7 +1154,23 @@ body.resizing, body.resizing .sidebar { transition: none !important; }
   font-size: 1.1rem;
   color: var(--primary-ink);
   text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
 }
+
+.brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.brand-logo {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  transition: transform 0.2s;
+}
+
+.brand:hover .brand-logo { transform: rotate(-6deg) scale(1.06); }
 
 
 .new-btn {

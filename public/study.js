@@ -153,7 +153,7 @@ async function loadFileInfo() {
     if (historyRow?.[mode]) cache[mode] = historyRow[mode];
   }
 
-  if (historyRow) document.title = `${historyRow.title} · Study Helper`;
+  if (historyRow) document.title = `${historyRow.title} · StudyLeaf`;
 }
 
 // Saves a new result to the history. Saves run one at a time so the first one
@@ -167,7 +167,7 @@ function saveResult(mode, data) {
       } else {
         const title = (data.short_title || studyFile.name).trim().slice(0, 80) || "Untitled notes";
         historyRow = await History.create({ id: setId, title, file_name: studyFile.name, [mode]: data });
-        document.title = `${historyRow.title} · Study Helper`;
+        document.title = `${historyRow.title} · StudyLeaf`;
       }
     } catch (err) {
       console.warn("Couldn't save to history:", err);

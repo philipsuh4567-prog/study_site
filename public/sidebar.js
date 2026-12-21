@@ -21,7 +21,7 @@ const Sidebar = (() => {
   aside.className = "sidebar";
   aside.innerHTML = `
     <div class="sidebar-top">
-      <a class="brand" href="index.html">Study Helper</a>
+      <a class="brand" href="index.html"><img class="brand-logo" src="favicon.svg" alt="" width="26" height="26" /><span>StudyLeaf</span></a>
       <button class="icon-btn sidebar-close" type="button" aria-label="Close sidebar" title="Close sidebar">${ICONS.panel}</button>
     </div>
     <a class="new-btn" href="index.html">${ICONS.plus}<span>New upload</span></a>
@@ -271,7 +271,7 @@ const Sidebar = (() => {
       if (!save || !title || title === item.title) return renderList();
       const old = item.title;
       item.title = title; // show the new name right away
-      if (item.id === currentId) document.title = `${title} · Study Helper`;
+      if (item.id === currentId) document.title = `${title} · StudyLeaf`;
       renderList();
       try {
         await History.update(item.id, { title });

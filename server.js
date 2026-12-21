@@ -280,7 +280,7 @@ app.use((err, req, res, next) => {
 // Vercel imports the app and runs it as a function; locally we start a server.
 if (!process.env.VERCEL) {
   app.listen(PORT, () => {
-    console.log(`Study Helper running at http://localhost:${PORT}`);
+    console.log(`StudyLeaf running at http://localhost:${PORT}`);
     if (!process.env.ANTHROPIC_API_KEY) {
       console.warn("Warning: ANTHROPIC_API_KEY is not set. Add it to .env before uploading files.");
     }
