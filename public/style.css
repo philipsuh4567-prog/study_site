@@ -119,7 +119,46 @@ h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 2.6rem); font-weight: 800; color: 
   from { transform: scale(0.6) rotate(-12deg); opacity: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) { .title-logo { animation: none; } }
+
+/* Cards fan out from behind the front card, then the leaf plops onto it */
+.title-logo .logo-card,
+.title-logo .logo-leaf { transform-box: view-box; }
+
+.title-logo .logo-card-left {
+  transform-origin: 29px 34px;
+  transform: rotate(-15deg);
+  animation: fanLeft 0.6s cubic-bezier(0.34, 1.5, 0.5, 1) 0.55s backwards;
+}
+
+.title-logo .logo-card-right {
+  transform-origin: 35px 34px;
+  transform: rotate(12deg);
+  animation: fanRight 0.6s cubic-bezier(0.34, 1.5, 0.5, 1) 0.65s backwards;
+}
+
+@keyframes fanLeft { from { transform: translate(3px, -3px) rotate(0deg); } }
+@keyframes fanRight { from { transform: translate(-3px, -3px) rotate(0deg); } }
+
+.title-logo .logo-leaf {
+  transform-origin: 32px 42px;
+  animation: leafPlop 0.75s 1.15s backwards;
+}
+
+@keyframes leafPlop {
+  0%   { transform: translateY(-40px) rotate(-25deg) scale(0.8); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6); }
+  15%  { opacity: 1; }
+  50%  { transform: translateY(0) rotate(0deg) scale(1.15, 0.8); animation-timing-function: ease-out; }
+  70%  { transform: translateY(-3px) scale(0.95, 1.06); animation-timing-function: ease-in; }
+  85%  { transform: translateY(0) scale(1.03, 0.97); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-logo,
+  .title-logo .logo-card-left,
+  .title-logo .logo-card-right,
+  .title-logo .logo-leaf { animation: none; }
+}
 
 .subtitle {
   margin: 10px auto 0;
