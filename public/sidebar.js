@@ -9,6 +9,7 @@ const Sidebar = (() => {
     trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
     menu: '<svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
     close: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    panel: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
   };
 
   const currentId = new URLSearchParams(location.search).get("set");
@@ -20,18 +21,31 @@ const Sidebar = (() => {
   aside.innerHTML = `
     <div class="sidebar-top">
       <a class="brand" href="index.html">Study Helper</a>
-      <button class="icon-btn sidebar-close" type="button" aria-label="Close history">${ICONS.close}</button>
+      <button class="icon-btn sidebar-close" type="button" aria-label="Close sidebar" title="Close sidebar">${ICONS.panel}</button>
     </div>
     <a class="new-btn" href="index.html">${ICONS.plus}<span>New upload</span></a>
     <div class="recents-label">Recents</div>
     <ul class="history-list" aria-label="Study history"></ul>
-    <p class="history-note" hidden></p>`;
+    <p class="history-note" hidden></p>
+    <div class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize · double-click to reset"></div>`;
+
+  // Restore the width and collapsed state from last time, before the sidebar shows.
+  const WIDTH_KEY = "sidebar-width";
+  const COLLAPSED_KEY = "sidebar-collapsed";
+  const MIN_W = 200;
+  const MAX_W = 440;
+  const DEFAULT_W = 264;
+  const clampWidth = (w) => Math.min(MAX_W, Math.max(MIN_W, w));
+  const savedWidth = Number(localStorage.getItem(WIDTH_KEY));
+  if (savedWidth) document.documentElement.style.setProperty("--sidebar-w", `${clampWidth(savedWidth)}px`);
+  if (localStorage.getItem(COLLAPSED_KEY) === "1") document.body.classList.add("sidebar-collapsed");
   document.body.prepend(aside);
 
   const toggle = document.createElement("button");
   toggle.className = "icon-btn sidebar-toggle";
   toggle.type = "button";
-  toggle.setAttribute("aria-label", "Open history");
+  toggle.setAttribute("aria-label", "Open sidebar");
+  toggle.title = "Open sidebar";
   toggle.innerHTML = ICONS.menu;
   const backdrop = document.createElement("div");
   backdrop.className = "sidebar-backdrop";
@@ -41,11 +55,52 @@ const Sidebar = (() => {
   const list = aside.querySelector(".history-list");
   const note = aside.querySelector(".history-note");
 
-  // Mobile: the sidebar slides in over the page.
+  // Small screens: the sidebar slides in over the page.
+  // Large screens: it sits beside the page and can be collapsed or resized.
+  const small = window.matchMedia("(max-width: 860px)");
   const setOpen = (open) => document.body.classList.toggle("sidebar-open", open);
-  toggle.addEventListener("click", () => setOpen(true));
+  const setCollapsed = (collapsed) => {
+    document.body.classList.toggle("sidebar-collapsed", collapsed);
+    localStorage.setItem(COLLAPSED_KEY, collapsed ? "1" : "0");
+    window.dispatchEvent(new Event("resize")); // let the page re-measure (e.g. the tab underline)
+  };
+  toggle.addEventListener("click", () => (small.matches ? setOpen(true) : setCollapsed(false)));
   backdrop.addEventListener("click", () => setOpen(false));
-  aside.querySelector(".sidebar-close").addEventListener("click", () => setOpen(false));
+  aside.querySelector(".sidebar-close").addEventListener("click", () =>
+    small.matches ? setOpen(false) : setCollapsed(true),
+  );
+
+  // Drag the right edge to change the width; drag it far left to collapse.
+  const resizer = aside.querySelector(".sidebar-resizer");
+  resizer.addEventListener("pointerdown", (e) => {
+    if (small.matches || e.button !== 0) return;
+    e.preventDefault();
+    resizer.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+    const onMove = (ev) => {
+      if (ev.clientX < MIN_W - 70) return document.body.classList.add("will-collapse");
+      document.body.classList.remove("will-collapse");
+      document.documentElement.style.setProperty("--sidebar-w", `${clampWidth(ev.clientX)}px`);
+    };
+    const onUp = (ev) => {
+      resizer.removeEventListener("pointermove", onMove);
+      resizer.removeEventListener("pointerup", onUp);
+      resizer.removeEventListener("pointercancel", onUp);
+      document.body.classList.remove("resizing", "will-collapse");
+      if (ev.clientX < MIN_W - 70) setCollapsed(true);
+      const width = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sidebar-w"), 10);
+      if (width) localStorage.setItem(WIDTH_KEY, String(width));
+      window.dispatchEvent(new Event("resize"));
+    };
+    resizer.addEventListener("pointermove", onMove);
+    resizer.addEventListener("pointerup", onUp);
+    resizer.addEventListener("pointercancel", onUp);
+  });
+  resizer.addEventListener("dblclick", () => {
+    document.documentElement.style.setProperty("--sidebar-w", `${DEFAULT_W}px`);
+    localStorage.setItem(WIDTH_KEY, String(DEFAULT_W));
+    window.dispatchEvent(new Event("resize"));
+  });
 
   // ---------- List ----------
   function showNote(text) {

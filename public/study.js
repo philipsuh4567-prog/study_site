@@ -3,7 +3,8 @@ let studyFile = null; // the uploaded file, if it's still saved in this browser
 let historyRow = null; // this study set's saved row in the history, once one exists
 const statusEl = document.getElementById("status");
 const outputEl = document.getElementById("output");
-const pills = [...document.querySelectorAll(".pill")];
+const tabs = [...document.querySelectorAll(".tab")];
+const tabIndicator = document.querySelector(".tab-indicator");
 const cache = {}; // mode -> result, so switching back doesn't call the AI again
 let activeMode = null;
 
@@ -142,9 +143,8 @@ async function loadFileInfo() {
   historyRow = row;
 
   if (!studyFile && !historyRow) {
-    document.getElementById("fileName").textContent = "No file";
     setStatus("This study set wasn't found. Upload a file to start a new one.", { error: true });
-    pills.forEach((p) => (p.disabled = true));
+    tabs.forEach((t) => (t.disabled = true));
     return;
   }
 
@@ -153,14 +153,7 @@ async function loadFileInfo() {
     if (historyRow?.[mode]) cache[mode] = historyRow[mode];
   }
 
-  document.getElementById("fileName").textContent = historyRow?.file_name || studyFile.name;
   if (historyRow) document.title = `${historyRow.title} · Study Helper`;
-  if (studyFile?.type.startsWith("image/")) {
-    const img = document.getElementById("preview");
-    img.onload = () => img.classList.add("loaded");
-    img.src = URL.createObjectURL(studyFile);
-    img.hidden = false;
-  }
 }
 
 // Saves a new result to the history. Saves run one at a time so the first one
@@ -186,7 +179,12 @@ function saveResult(mode, data) {
 function selectMode(mode) {
   if (mode === activeMode) return;
   activeMode = mode;
-  pills.forEach((p) => p.classList.toggle("active", p.dataset.mode === mode));
+  tabs.forEach((t) => {
+    t.classList.toggle("active", t.dataset.mode === mode);
+    t.setAttribute("aria-selected", String(t.dataset.mode === mode));
+  });
+  moveTabIndicator();
+  document.getElementById("studyHint").classList.add("gone");
   stopLoadingMessages();
   setStatus("");
 
@@ -657,5 +655,15 @@ function deepSkeleton() {
   return box;
 }
 
-pills.forEach((p) => p.addEventListener("click", () => selectMode(p.dataset.mode)));
+// Slides the highlight under the active tab.
+function moveTabIndicator() {
+  const active = tabs.find((t) => t.classList.contains("active"));
+  if (!active) return;
+  tabIndicator.style.width = `${active.offsetWidth}px`;
+  tabIndicator.style.transform = `translateX(${active.offsetLeft}px)`;
+  tabIndicator.classList.add("visible");
+}
+new ResizeObserver(moveTabIndicator).observe(document.querySelector(".tabs")); // follows sidebar and window changes
+
+tabs.forEach((t) => t.addEventListener("click", () => selectMode(t.dataset.mode)));
 loadFileInfo();
